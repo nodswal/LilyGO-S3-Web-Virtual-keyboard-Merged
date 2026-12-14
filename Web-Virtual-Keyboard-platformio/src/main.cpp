@@ -13,14 +13,14 @@ bool connectWiFi()
 
     WiFi.setHostname(HOSTNAME);
     WiFi.mode(WIFI_MODE_AP);
-    WiFi.softAP(WIFI_SSID, WIFI_PASS);
+
+    if (!WiFi.softAP(WIFI_SSID, WIFI_PASS))
+    {
+        LogSerial.print("[WiFi] AP start FAILED (password must be 8-63 characters)\r\n");
+        return false;
+    }
 
     LogSerial.printf("[WiFi] AP Started! IP: %s\r\n", WiFi.softAPIP().toString().c_str());
-    
-#if ENABLE_DISPLAY
-    display_write_word(COLOR_OK, Align::RIGHT, 5, WiFi.softAPIP().toString().c_str());
-#endif
-
     return true;
 }
 
@@ -39,36 +39,33 @@ void setup()
 	LogSerial.print("[USB] HID Keyboard ready\r\n");
 	delay(200);
 
+	// Check storage version and wipe if incompatible; ensures presets key exists
+	storageInit();
+
 #if ENABLE_DISPLAY
 	display_init();
 
 	if(connectWiFi())
 	{
-		display_write_word(COLOR_OK, Align::RIGHT, 5, WiFi.localIP().toString().c_str());
+		// AP mode: the device's own address is softAPIP(); localIP() would be 0.0.0.0
+		display_write_word(COLOR_OK, Align::RIGHT, 2, WiFi.softAPIP().toString().c_str());
 	}
 	else
 	{
-		display_write_word(COLOR_ERROR, Align::RIGHT, 5, "Disconnected");
+		display_write_word(COLOR_ERROR, Align::RIGHT, 2, "AP failed");
 	}
 #else
 	(void)connectWiFi();
 #endif
 
-	// Initialize NVS key if absent
-	prefs.begin(PREFS_NS, false);
-	if (!prefs.isKey(PRESETS_K))
-	{
-		prefs.putString(PRESETS_K, "{}");
-		LogSerial.println("[NVS] Initialized empty presets");
-	}
-	prefs.end();
-
 	// HTTP routes
 	server.on("/", HTTP_GET, handleRoot);
 	server.on("/type", HTTP_POST, handleType);
+	server.on("/info", HTTP_GET, handleGetInfo);
 	server.on("/presets", HTTP_GET, handleGetPresets);
 	server.on("/presets", HTTP_POST, handlePostPreset);
 	server.on("/presets", HTTP_DELETE, handleDeletePreset);
+	server.on("/send", HTTP_POST, handleSendPreset);
 
 	server.on("/favicon.ico", HTTP_GET, []()
 	{

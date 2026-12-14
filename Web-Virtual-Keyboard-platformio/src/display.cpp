@@ -59,20 +59,34 @@ void display_init()
     tft.fillScreen(COLOR_BACKGROUND);
     tft.setTextSize(1); 
     
-    display_write_word(COLOR_THEME, Align::LEFT, 0, "  Web Virtual Keyboard");
-    display_write_word(COLOR_THEME, Align::LEFT, 1, "-------------------------");
-    display_write_word(COLOR_THEME, Align::LEFT, 2, "SSID");
+    // Line layout (6 lines fit on the 160x80 panel):
+    //   0 SSID       1 Wi-Fi password   2 web address (IP)
+    //   3 web user   4 web password     5 firmware version + group/preset counts
+    display_write_word(COLOR_THEME, Align::LEFT, 0, "SSID");
+    display_write_word(COLOR_THEME, Align::LEFT, 1, "Wi-Fi PW");
+    display_write_word(COLOR_THEME, Align::LEFT, 2, "Web IP");
     display_write_word(COLOR_THEME, Align::LEFT, 3, "User");
-    display_write_word(COLOR_THEME, Align::LEFT, 4, "Presets");
-    display_write_word(COLOR_THEME, Align::LEFT, 5, "Wi-Fi");
+    display_write_word(COLOR_THEME, Align::LEFT, 4, "Password");
+    display_write_word(COLOR_THEME, Align::LEFT, 5, "FW " FW_VERSION);
 
-    display_write_word(COLOR_WHITE, Align::RIGHT, 2, WIFI_SSID);
+    display_write_word(COLOR_WHITE, Align::RIGHT, 0, WIFI_SSID);
+#if SHOW_CREDENTIALS_ON_LCD
+    display_write_word(COLOR_WHITE, Align::RIGHT, 1, WIFI_PASS);
     display_write_word(COLOR_WHITE, Align::RIGHT, 3, MASTER_USER);
+    display_write_word(COLOR_WHITE, Align::RIGHT, 4, MASTER_PASS);
+#else
+    display_write_word(COLOR_WHITE, Align::RIGHT, 1, "(hidden)");
+    display_write_word(COLOR_WHITE, Align::RIGHT, 3, "(hidden)");
+    display_write_word(COLOR_WHITE, Align::RIGHT, 4, "(hidden)");
+#endif
+    display_write_word(COLOR_ERROR, Align::RIGHT, 2, "Starting...");
 
-        
-    char temp_string[8] = "";
-    sprintf(temp_string, "%d", getPresetsCount());
-    display_write_word(COLOR_WHITE, Align::RIGHT, 4, temp_string);
+    display_update_counts();
+}
 
-    display_write_word(COLOR_ERROR, Align::RIGHT, 5, "Disconnected");  
+void display_update_counts()
+{
+    char counts[24] = "";
+    snprintf(counts, sizeof(counts), "G:%u P:%u", (unsigned)getGroupsCount(), (unsigned)getPresetsCount());
+    display_write_word(COLOR_WHITE, Align::RIGHT, 5, counts);
 }

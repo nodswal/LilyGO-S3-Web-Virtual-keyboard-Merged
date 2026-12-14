@@ -1,42 +1,76 @@
-# Web Virtual Keyboard
-- This is a tool to create virtual keyboard with [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3)
-    - works on any other ESP32-S3, requires small modification in `config.h` and `platformio.ini`
- 
-- It can be accessed via web browser and it can either input custom text, or use saved presets
-    - Presets are made from username and password and created/edited/deleted via web browser too
+# Web Virtual Keyboard (access-point fork)
+> Fork of [DotaPie/Web-Virtual-Keyboard](https://github.com/DotaPie/Web-Virtual-Keyboard). **This fork differs by the device creating its own Wi-Fi network** (access-point mode) instead of joining an existing one, and by showing the Wi-Fi password and web login on the LCD.
 
-- My use-case is to input long usernames and passwords without the need of typing them manually or to input CLI commands, where SSH is not easily possible (because of different networks, BIOS, LUKS, ...)
-  
-- Works only with ENG keyboard on target
+- A tool that turns a [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3) (or any ESP32-S3 with native USB) into a Wi-Fi-controlled USB keyboard.
+- The device appears to the target machine as a normal USB HID keyboard, and you drive it from any web browser connected to the Wi-Fi network the device creates.
+- Type free-form text, or save reusable **presets** (with optional special-key combos like `<CTRL><ALT><DEL>`) and send them with a single click.
+- My use-case is to input long usernames and passwords without typing them manually, or to send CLI / BIOS / LUKS input where SSH is not possible (different networks, pre-boot environments, ...).
+- Works with an ENG (US) keyboard layout on the target.
 
-**IMPORTANT**
-- **All text is sent as PLAINTEXT, device is only secured by simple login (once per session)**
-- **This fork differs by the device creating its own network.**
+**IMPORTANT - security**
+- **All text is sent as PLAINTEXT.** The web UI is protected only by HTTP Basic authentication (`MASTER_USER` / `MASTER_PASS`).
+- **The device creates its own Wi-Fi network.** By default the Wi-Fi password and the web login are shown on the LCD (`SHOW_CREDENTIALS_ON_LCD` in `config.h`), so anyone close enough to read the screen can connect and log in. Set it to `false` to hide them.
+- Preset values marked *Hidden* are never sent back to the browser - they are typed straight from the device - but they are still stored in plaintext in the device's flash.
+
+# Features
+- **Free-text typing** - type anything into a textarea and send it. `Enter` sends, `Shift+Enter` inserts a newline; an optional trailing newline can be added.
+- **Presets** - save reusable snippets (name -> value) and send them with one click.
+    - **Groups** - organise presets into collapsible groups. A name must be unique within a group but may repeat across different groups.
+    - **Per-preset visibility**:
+        - *Plaintext* - value is shown in the UI.
+        - *Masked* - value is shown as `••••`.
+        - *Hidden* - value never leaves the device; it is typed straight from flash and never sent to the browser.
+    - **Special keys / chords** - preset values can embed `<TOKEN>` keys that plain text can't produce (see below). A visual *special key builder* in the editor inserts them for you.
+- **On-device status** - the display (and UART log) show the device IP once Wi-Fi connects; the web UI footer shows the firmware and storage-layout versions (from `/info`).
+
+# Special keys (tokens)
+Inside a **preset value**, wrap a key name in `< >` to send a raw key instead of literal text. Token names are case-insensitive.
+
+Special keys use a **chord model**: each `<TOKEN>` is pressed and held as it is read, and the next typed character (if any) is pressed together with all held keys, then the whole chord is released at once. A token with no following character is pressed and released on its own.
+
+| Preset value | Result |
+| --- | --- |
+| `<CTRL>c` | Ctrl + C |
+| `<CTRL><ALT><DEL>` | Ctrl + Alt + Del (pressed together) |
+| `<WIN>r` | Win + R (Run dialog) |
+| `<F5>` | F5 on its own |
+| `password<ENTER>` | types `password`, then Enter |
+
+Supported tokens:
+- **Modifiers:** `CTRL` / `CONTROL`, `SHIFT`, `ALT`, `WIN` / `GUI` / `WINDOWS` / `META`
+- **Editing / whitespace:** `ENTER` / `RETURN`, `ESC` / `ESCAPE`, `BKSP` / `BACKSPACE` / `BS`, `TAB`, `SPACE` / `SPC`
+- **Locks / system:** `CAPS` / `CAPSLOCK`, `PRTSC` / `PRINTSCREEN` / `PRTSCR`, `SCRLK` / `SCROLLLOCK`, `PAUSE` / `BREAK`, `NUMLK` / `NUMLOCK`, `MENU` / `APP` / `APPLICATION`
+- **Navigation:** `INS` / `INSERT`, `HOME`, `PGUP` / `PAGEUP`, `DEL` / `DELETE`, `END`, `PGDN` / `PAGEDOWN`, `LEFT`, `RIGHT`, `UP`, `DOWN`
+- **Function keys:** `F1`-`F12`
+
+> Tokens are only parsed for **presets**. The quick *Type text* box sends everything literally, so `<CTRL>` there types the characters `<CTRL>`.
 
 # Hardware requirements
-- [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3)
-    - or any other ESP32-S3 with native USB
-      
-- Web browser to access GUI
-- Target machine that will use this virtual keyboard
+- [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3), or any other ESP32-S3 with native USB
+- A web browser to access the GUI
+- A target machine that will receive the keystrokes
 
 # Quick start
-- Download and open platformio project in VS Code
+- Download and open the PlatformIO project in VS Code (PlatformIO IDE extension). See [VS-Code_and_Platformio_Instructions.md](VS-Code_and_Platformio_Instructions.md) for a step-by-step guide.
+- Edit `config.h`:
+    - Set `WIFI_SSID` and `WIFI_PASS` (the network the device will **create**; the password must be at least 8 characters), plus `MASTER_USER` and `MASTER_PASS` (the web login).
+    - Keep these short (about 16 characters or less) so they fit on the LCD.
+    - If using a board other than the [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3), adjust the other board-specific values in `config.h` / `platformio.ini` as needed.
+- Compile & flash.
+    - `html.cpp` and `html.h` are generated automatically during the build (from `web/index.html`).
+- Plug the native USB port into the target machine.
+    - The LCD shows the SSID, Wi-Fi password, web address, web user and password, plus the firmware version and group/preset counts.
+- On your phone or laptop, join the Wi-Fi network shown on the LCD.
+    - On Android it will prompt you to stay connected even though the network has no internet; choose to stay connected.
+    - Your device gets an address like `192.168.4.2`.
+- Open `http://192.168.4.1` in a browser (default port is `80`), log in, and start typing / managing presets.
 
-- Change `WIFI_SSID`, `WIFI_PASS`, `MASTER_USER` and `MASTER_PASS` in `config.h`
-    - If using other board than [LILYGO ESP32 T-Dongle S3](https://lilygo.cc/products/t-dongle-s3), change also other params in `config.h` or `platformio.ini` as needed
+# Notes
+- Presets are stored in the ESP32's flash (NVS). The firmware tracks a storage-layout version (`STORAGE_VERSION`); if it opens flash written by a different layout, the preset store is wiped and reinitialised - so a firmware upgrade that bumps that version will clear existing presets.
 
-- Compile & Flash
-    - `html.cpp` and `html.h` are automatically generated during the build (from `web/index.html`)
-
-- Plug native USB into the target machine (and UART to the other machine, if you want to check IP or logs)
-    - A Wi-Fi connection will be available to connect to, it is also printed on the LILYGO ESP32 T-Dongle S3.
-    - On Android it will prompt you to stay connected to the Wi-Fi even without internet, this is suggested before proceeding.
-    - It will give you an ip address of 192.168.4.2, and the Web interface will be http:\\192.168.4.1, and continue to site.
-
-- In browser you can now access device by `http://192.168.4.1` (default port is 80)
+<img width="1913" height="901" alt="Snímka obrazovky 2026-07-18 193737" src="https://github.com/user-attachments/assets/b00a74c1-281e-4d7b-8bfa-7963000330d7" />
+<img width="1912" height="905" alt="Snímka obrazovky 2026-07-18 193820" src="https://github.com/user-attachments/assets/b4d9b5ee-2c45-49b2-99a7-318fe79e4955" />
+<img width="2576" height="1932" alt="20260719_023159" src="https://github.com/user-attachments/assets/98dcf398-3484-4ea2-9967-dc914521dc36" />
 
 
-<img width="1230" height="560" alt="pic" src="https://github.com/user-attachments/assets/e1dac6ce-4c9d-4045-87dd-af628fd6060f" />
 
-![1000002307](https://github.com/user-attachments/assets/b35ac7f9-3ec2-4a7a-bad3-ffd8b0127b56)

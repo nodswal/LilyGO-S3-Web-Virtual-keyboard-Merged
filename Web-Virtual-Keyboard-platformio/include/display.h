@@ -27,6 +27,7 @@ enum Align
 };
 
 void display_init();
+void display_update_counts();
 void display_write_word(uint16_t color, Align align, uint32_t line, const char *word);
 
 #endif
